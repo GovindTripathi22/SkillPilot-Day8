@@ -1,231 +1,140 @@
+require('dotenv').config();
 const express = require('express');
+const mongoose = require('mongoose');
+const Todo = require('./models/Todo');
+const { AppError, ensureObjectId, extractTodoData } = require('./utils/helpers');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/skillpilot_day8';
+const UPDATE_OPTS = { returnDocument: 'after', runValidators: true };
 
 app.use(express.json());
 
-let nextId = 3;
-const todos = [
-  {
-    id: 1,
-    title: 'Learn Express.js routing',
-    description: 'Practice GET, POST, PUT, PATCH, and DELETE handlers.',
-    completed: true,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  },
-  {
-    id: 2,
-    title: 'Test CRUD endpoints',
-    description: 'Verify create, read, update, and delete responses.',
-    completed: false,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  }
-];
-
-function parseId(rawId) {
-  if (!/^\d+$/.test(rawId)) return null;
-  const id = Number(rawId);
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
-  return id;
-}
-
-function isPlainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
+/** GET / - Returns API metadata and available endpoints. */
 app.get('/', (req, res) => {
   res.json({
     name: 'To-Do List API',
-    version: '1.0.0',
-    endpoints: {
-      list: 'GET /api/todos',
-      filterByStatus: 'GET /api/todos?completed=true|false',
-      getOne: 'GET /api/todos/:id',
-      create: 'POST /api/todos',
-      replace: 'PUT /api/todos/:id',
-      update: 'PATCH /api/todos/:id',
-      remove: 'DELETE /api/todos/:id'
-    }
+    version: '2.0.0',
+    database: 'MongoDB (Mongoose)',
+    endpoints: [
+      'GET /api/todos',
+      'GET /api/todos?completed=true|false',
+      'GET /api/todos/:id',
+      'POST /api/todos',
+      'PUT /api/todos/:id',
+      'PATCH /api/todos/:id',
+      'DELETE /api/todos/:id'
+    ]
   });
 });
 
-app.get('/api/todos', (req, res) => {
-  const { completed } = req.query;
-
-  if (completed === undefined) {
-    return res.json(todos);
+/** GET /api/todos - Lists todos, optionally filtered by ?completed=true|false. */
+app.get('/api/todos', async (req, res, next) => {
+  try {
+    const { completed } = req.query;
+    const filter = {};
+    if (completed !== undefined) {
+      if (completed !== 'true' && completed !== 'false') {
+        return next(new AppError(400, "Query parameter 'completed' must be 'true' or 'false'"));
+      }
+      filter.completed = completed === 'true';
+    }
+    res.json(await Todo.find(filter).sort({ createdAt: -1 }));
+  } catch (err) {
+    next(err);
   }
-
-  if (completed !== 'true' && completed !== 'false') {
-    return res.status(400).json({
-      error: "Query parameter 'completed' must be 'true' or 'false'"
-    });
-  }
-
-  const target = completed === 'true';
-  return res.json(todos.filter((todo) => todo.completed === target));
 });
 
-app.get('/api/todos/:id', (req, res) => {
-  const id = parseId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ error: 'Invalid todo ID' });
+/** GET /api/todos/:id - Fetches a single todo by MongoDB ObjectId. */
+app.get('/api/todos/:id', async (req, res, next) => {
+  try {
+    const todo = await Todo.findById(ensureObjectId(req.params.id));
+    if (!todo) return next(new AppError(404, 'Todo not found'));
+    res.json(todo);
+  } catch (err) {
+    next(err);
   }
-
-  const todo = todos.find((item) => item.id === id);
-  if (!todo) {
-    return res.status(404).json({ error: 'Todo not found' });
-  }
-
-  return res.json(todo);
 });
 
-app.post('/api/todos', (req, res) => {
-  if (!isPlainObject(req.body)) {
-    return res.status(400).json({ error: 'Request body must be a JSON object' });
+/** POST /api/todos - Creates a new todo document. */
+app.post('/api/todos', async (req, res, next) => {
+  try {
+    const data = extractTodoData(req.body, { requireTitle: true, applyDefaults: true });
+    res.status(201).json(await Todo.create(data));
+  } catch (err) {
+    next(err);
   }
-
-  const { title, description = '', completed = false } = req.body;
-
-  if (typeof title !== 'string' || title.trim() === '') {
-    return res.status(400).json({ error: "'title' is required and must be a non-empty string" });
-  }
-
-  if (typeof description !== 'string') {
-    return res.status(400).json({ error: "'description' must be a string" });
-  }
-
-  if (typeof completed !== 'boolean') {
-    return res.status(400).json({ error: "'completed' must be a boolean" });
-  }
-
-  const now = new Date().toISOString();
-  const todo = {
-    id: nextId++,
-    title: title.trim(),
-    description: description.trim(),
-    completed,
-    createdAt: now,
-    updatedAt: now
-  };
-
-  todos.push(todo);
-  return res.status(201).json(todo);
 });
 
-app.put('/api/todos/:id', (req, res) => {
-  const id = parseId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ error: 'Invalid todo ID' });
+/** PUT /api/todos/:id - Replaces an existing todo document. */
+app.put('/api/todos/:id', async (req, res, next) => {
+  try {
+    const id = ensureObjectId(req.params.id);
+    const data = extractTodoData(req.body, { requireTitle: true, applyDefaults: true });
+    const todo = await Todo.findByIdAndUpdate(id, data, UPDATE_OPTS);
+    if (!todo) return next(new AppError(404, 'Todo not found'));
+    res.json(todo);
+  } catch (err) {
+    next(err);
   }
-
-  const todo = todos.find((item) => item.id === id);
-  if (!todo) {
-    return res.status(404).json({ error: 'Todo not found' });
-  }
-
-  if (!isPlainObject(req.body)) {
-    return res.status(400).json({ error: 'Request body must be a JSON object' });
-  }
-
-  const { title, description = '', completed = false } = req.body;
-
-  if (typeof title !== 'string' || title.trim() === '') {
-    return res.status(400).json({ error: "'title' is required and must be a non-empty string" });
-  }
-
-  if (typeof description !== 'string') {
-    return res.status(400).json({ error: "'description' must be a string" });
-  }
-
-  if (typeof completed !== 'boolean') {
-    return res.status(400).json({ error: "'completed' must be a boolean" });
-  }
-
-  todo.title = title.trim();
-  todo.description = description.trim();
-  todo.completed = completed;
-  todo.updatedAt = new Date().toISOString();
-
-  return res.json(todo);
 });
 
-app.patch('/api/todos/:id', (req, res) => {
-  const id = parseId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ error: 'Invalid todo ID' });
+/** PATCH /api/todos/:id - Partially updates one or more fields of a todo. */
+app.patch('/api/todos/:id', async (req, res, next) => {
+  try {
+    const id = ensureObjectId(req.params.id);
+    const data = extractTodoData(req.body, { requireTitle: false, applyDefaults: false });
+    const todo = await Todo.findByIdAndUpdate(id, data, UPDATE_OPTS);
+    if (!todo) return next(new AppError(404, 'Todo not found'));
+    res.json(todo);
+  } catch (err) {
+    next(err);
   }
-
-  const todo = todos.find((item) => item.id === id);
-  if (!todo) {
-    return res.status(404).json({ error: 'Todo not found' });
-  }
-
-  if (!isPlainObject(req.body)) {
-    return res.status(400).json({ error: 'Request body must be a JSON object' });
-  }
-
-  const hasTitle = Object.prototype.hasOwnProperty.call(req.body, 'title');
-  const hasDescription = Object.prototype.hasOwnProperty.call(req.body, 'description');
-  const hasCompleted = Object.prototype.hasOwnProperty.call(req.body, 'completed');
-
-  if (!hasTitle && !hasDescription && !hasCompleted) {
-    return res.status(400).json({
-      error: "Provide at least one field to update: 'title', 'description', or 'completed'"
-    });
-  }
-
-  if (hasTitle && (typeof req.body.title !== 'string' || req.body.title.trim() === '')) {
-    return res.status(400).json({ error: "'title' must be a non-empty string" });
-  }
-
-  if (hasDescription && typeof req.body.description !== 'string') {
-    return res.status(400).json({ error: "'description' must be a string" });
-  }
-
-  if (hasCompleted && typeof req.body.completed !== 'boolean') {
-    return res.status(400).json({ error: "'completed' must be a boolean" });
-  }
-
-  if (hasTitle) todo.title = req.body.title.trim();
-  if (hasDescription) todo.description = req.body.description.trim();
-  if (hasCompleted) todo.completed = req.body.completed;
-  todo.updatedAt = new Date().toISOString();
-
-  return res.json(todo);
 });
 
-app.delete('/api/todos/:id', (req, res) => {
-  const id = parseId(req.params.id);
-  if (id === null) {
-    return res.status(400).json({ error: 'Invalid todo ID' });
+/** DELETE /api/todos/:id - Deletes a todo document by ObjectId. */
+app.delete('/api/todos/:id', async (req, res, next) => {
+  try {
+    const deleted = await Todo.findByIdAndDelete(ensureObjectId(req.params.id));
+    if (!deleted) return next(new AppError(404, 'Todo not found'));
+    res.json({ message: 'Todo deleted', deleted });
+  } catch (err) {
+    next(err);
   }
-
-  const index = todos.findIndex((item) => item.id === id);
-  if (index === -1) {
-    return res.status(404).json({ error: 'Todo not found' });
-  }
-
-  const [deleted] = todos.splice(index, 1);
-  return res.json({ message: 'Todo deleted', deleted });
 });
 
-app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' });
-});
+/** Catch-all middleware forwarding unmatched routes as 404 errors. */
+app.use((req, res, next) => next(new AppError(404, 'Route not found')));
 
+/** Centralized error-handling middleware returning standardized JSON errors. */
 app.use((err, req, res, next) => {
-  if (err.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Invalid JSON body' });
+  if (err.type === 'entity.parse.failed') err = new AppError(400, 'Invalid JSON body');
+  else if (err.name === 'CastError') err = new AppError(400, 'Invalid todo ID');
+  else if (err.name === 'ValidationError') {
+    const msg = Object.values(err.errors).map((e) => e.message).join('; ');
+    err = new AppError(400, msg || 'Validation failed');
   }
 
-  console.error(err);
-  return res.status(500).json({ error: 'Internal server error' });
+  const status = err.statusCode || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({
+    error: { status, message: status >= 500 ? 'Internal server error' : err.message }
+  });
 });
 
-app.listen(PORT, () => {
-  console.log(`To-Do API server running at http://localhost:${PORT}`);
-});
+/** Connects to MongoDB and starts the HTTP server. */
+async function startServer() {
+  await mongoose.connect(MONGODB_URI);
+  console.log('Connected to MongoDB');
+  return app.listen(PORT, () => console.log(`To-Do API listening on http://localhost:${PORT}`));
+}
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { app, startServer };

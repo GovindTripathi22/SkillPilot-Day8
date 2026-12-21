@@ -1,12 +1,14 @@
 {
   "name": "skillpilot-day8-todo-api",
   "version": "1.0.0",
-  "description": "A RESTful to-do list CRUD API built with Express.js.",
+  "description": "A RESTful to-do list CRUD API built with Express.js and MongoDB (Mongoose).",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^5.1.0"
+    "dotenv": "^16.5.0",
+    "express": "^5.1.0",
+    "mongoose": "^8.15.0"
   }
 }

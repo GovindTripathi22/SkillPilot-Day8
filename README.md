@@ -4,7 +4,8 @@ A RESTful to-do list API built with **Express.js** and **MongoDB** (**Mongoose**
 
 ## Project Structure
 
-- `server.js` — Express app, MongoDB connection, CRUD routes, and centralized error middleware
+- `server.js` — Express app, static UI hosting, MongoDB connection, CRUD routes, and centralized error middleware
+- `public/index.html`, `public/style.css`, `public/app.js` — Responsive To-Do UI wired to `/api/todos` (create, edit, toggle, search, filter, delete, light/dark mode)
 - `models/Todo.js` — Mongoose `Todo` schema (`title`, `description`, `completed`, `timestamps`)
 - `utils/helpers.js` — `AppError`, `ensureObjectId`, and `extractTodoData` validation helpers
 - `.env.example` — Environment variable template
@@ -34,7 +35,8 @@ A RESTful to-do list API built with **Express.js** and **MongoDB** (**Mongoose**
 
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/` | API overview and endpoint list |
+| `GET` | `/` | Interactive To-Do Web UI (`public/index.html`) |
+| `GET` | `/api` | API overview and endpoint list |
 | `GET` | `/api/todos` | List all to-dos (supports `?completed=true\|false`) |
 | `GET` | `/api/todos/:id` | Get a single to-do by MongoDB ObjectId |
 | `POST` | `/api/todos` | Create a new to-do (`201`) |

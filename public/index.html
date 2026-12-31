@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>To-Do Workspace — SkillPilot Day 8</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('todo-theme');
+        if (t) document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <path d="M3 8.2L6.3 11.5L13 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <div>
+          <h1 class="brand-title">Tasks</h1>
+          <p class="brand-sub" id="api-status">Connecting to API…</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="refresh-btn" title="Refresh tasks" aria-label="Refresh tasks">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="theme-toggle" title="Toggle light or dark theme" aria-label="Toggle theme">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Error Banner -->
+    <div class="alert-banner" id="error-banner" role="alert" hidden>
+      <span id="error-message">Something went wrong.</span>
+      <div class="alert-actions">
+        <button type="button" class="link-btn" id="retry-btn">Retry</button>
+        <button type="button" class="link-btn" id="dismiss-error-btn" aria-label="Dismiss error">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Create Task Form -->
+    <section class="composer-card" aria-label="Create a new task">
+      <form id="create-form" novalidate>
+        <div class="field-group">
+          <label for="new-title" class="sr-only">Task title</label>
+          <input
+            id="new-title"
+            name="title"
+            type="text"
+            placeholder="Add a new task…"
+            autocomplete="off"
+            required
+          >
+        </div>
+        <div class="composer-bottom">
+          <label for="new-description" class="sr-only">Task description</label>
+          <input
+            id="new-description"
+            name="description"
+            type="text"
+            placeholder="Optional description or notes"
+            autocomplete="off"
+          >
+          <button type="submit" class="btn btn-primary" id="create-btn">
+            <span class="btn-label">Add Task</span>
+          </button>
+        </div>
+        <p class="field-error" id="create-error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <!-- Filter & Search Toolbar -->
+    <section class="toolbar" aria-label="Filter and search tasks">
+      <div class="segmented" role="tablist" aria-label="Filter tasks by status">
+        <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-filter="all">
+          All <span class="count-badge" id="count-all">0</span>
+        </button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="active">
+          Active <span class="count-badge" id="count-active">0</span>
+        </button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="completed">
+          Completed <span class="count-badge" id="count-completed">0</span>
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <div class="search-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <label for="search-input" class="sr-only">Search tasks</label>
+          <input id="search-input" type="search" placeholder="Search…" autocomplete="off">
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="clear-completed-btn" hidden>
+          Clear done
+        </button>
+      </div>
+    </section>
+
+    <!-- Task List -->
+    <main class="task-list-wrap" aria-live="polite">
+      <div class="loading-state" id="loading-state">
+        <div class="spinner" aria-hidden="true"></div>
+        <span>Loading tasks from /api/todos…</span>
+      </div>
+
+      <ul class="task-list" id="task-list" hidden></ul>
+
+      <div class="empty-state" id="empty-state" hidden>
+        <p class="empty-title" id="empty-title">No tasks yet</p>
+        <p class="empty-sub" id="empty-sub">Create your first task above to store it via POST /api/todos.</p>
+      </div>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="app-footer">
+      <span>Backed by <a href="/api" target="_blank" rel="noopener noreferrer">Express &amp; MongoDB REST API</a></span>
+      <span id="summary-text">0 tasks</span>
+    </footer>
+  </div>
+
+  <!-- Edit Task Modal -->
+  <div class="modal" id="edit-modal" hidden role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-backdrop" data-close-modal="edit-modal"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="edit-modal-title">Edit Task</h2>
+        <button type="button" class="icon-btn" data-close-modal="edit-modal" aria-label="Close edit dialog">✕</button>
+      </div>
+      <form id="edit-form" novalidate>
+        <input type="hidden" id="edit-id">
+        <div class="modal-field">
+          <label for="edit-title">Title</label>
+          <input id="edit-title" type="text" required autocomplete="off">
+        </div>
+        <div class="modal-field">
+          <label for="edit-description">Description</label>
+          <textarea id="edit-description" rows="3" placeholder="Optional details…"></textarea>
+        </div>
+        <label class="checkbox-inline">
+          <input id="edit-completed" type="checkbox">
+          <span>Mark as completed</span>
+        </label>
+        <p class="field-error" id="edit-error" role="alert" hidden></p>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" data-close-modal="edit-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="save-edit-btn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div class="modal" id="delete-modal" hidden role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="modal-backdrop" data-close-modal="delete-modal"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h2 id="delete-modal-title">Delete Task</h2>
+        <button type="button" class="icon-btn" data-close-modal="delete-modal" aria-label="Close delete dialog">✕</button>
+      </div>
+      <p class="modal-body-text">Are you sure you want to delete <strong id="delete-task-name"></strong>? This calls <code>DELETE /api/todos/:id</code> permanently.</p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="delete-modal">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-delete-btn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

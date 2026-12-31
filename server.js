@@ -1,4 +1,5 @@
 require('dotenv').config();
+const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
 const Todo = require('./models/Todo');
@@ -10,9 +11,10 @@ const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/skillp
 const UPDATE_OPTS = { returnDocument: 'after', runValidators: true };
 
 app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
 
-/** GET / - Returns API metadata and available endpoints. */
-app.get('/', (req, res) => {
+/** GET /api - Returns API metadata and available endpoints. */
+app.get('/api', (req, res) => {
   res.json({
     name: 'To-Do List API',
     version: '2.0.0',

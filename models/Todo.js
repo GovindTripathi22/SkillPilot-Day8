@@ -9,12 +9,14 @@ const todoSchema = new mongoose.Schema(
       type: String,
       required: [true, "'title' is required"],
       trim: true,
-      minlength: [1, "'title' must be a non-empty string"]
+      minlength: [1, "'title' must be between 1 and 120 characters"],
+      maxlength: [120, "'title' must be between 1 and 120 characters"]
     },
     description: {
       type: String,
       default: '',
-      trim: true
+      trim: true,
+      maxlength: [1000, "'description' must be at most 1000 characters"]
     },
     completed: {
       type: Boolean,

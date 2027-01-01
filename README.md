@@ -1,97 +1,59 @@
 # SkillPilot Day 8 - To-Do List CRUD API
 
-A RESTful to-do list API built with **Express.js** and **MongoDB** (**Mongoose**) supporting full CRUD operations, JSDoc-documented handlers, and centralized JSON error handling.
+RESTful to-do list API built with **Express.js** and **MongoDB** (**Mongoose**) with comprehensive request validation, standardized error responses, and a responsive Web UI.
 
-## Project Structure
+## Structure
 
-- `server.js` — Express app, static UI hosting, MongoDB connection, CRUD routes, and centralized error middleware
-- `public/index.html`, `public/style.css`, `public/app.js` — Responsive To-Do UI wired to `/api/todos` (create, edit, toggle, search, filter, delete, light/dark mode)
-- `models/Todo.js` — Mongoose `Todo` schema (`title`, `description`, `completed`, `timestamps`)
-- `utils/helpers.js` — `AppError`, `ensureObjectId`, and `extractTodoData` validation helpers
-- `.env.example` — Environment variable template
+- `server.js` — Express app, MongoDB connection, CRUD routes, and middleware wiring
+- `models/Todo.js` — Mongoose `Todo` schema (`title` 1–120 chars, `description` ≤1000 chars, `completed`, `timestamps`)
+- `utils/errors.js` — `ERROR_CODES`, `AppError`, `normalizeError`, `notFoundHandler`, and `errorHandler`
+- `utils/validators.js` — `requireJsonContentType`, `validateObjectIdParam`, and `validateTodoBody`
+- `utils/queryValidator.js` — `validateListQuery` (`completed`, `search`, `sort`, `limit`)
+- `public/index.html`, `public/style.css`, `public/app.js` — Responsive To-Do Web UI wired to `/api/todos`
 
-## Setup & Run Locally
+## Setup & Run
 
-1. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-2. Configure environment variables by copying `.env.example` to `.env` (and ensure MongoDB is running locally or provide a MongoDB Atlas URI):
-
-   ```bash
-   PORT=3000
-   MONGODB_URI=mongodb://127.0.0.1:27017/skillpilot_day8
-   ```
-
-3. Start the server:
-
-   ```bash
-   npm start
-   ```
+1. `npm install`
+2. Copy `.env.example` to `.env` and set `MONGODB_URI` (local MongoDB or Atlas).
+3. `npm start` (listens on `http://localhost:3000`).
 
 ## Endpoints
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/` | Interactive To-Do Web UI (`public/index.html`) |
-| `GET` | `/api` | API overview and endpoint list |
-| `GET` | `/api/todos` | List all to-dos (supports `?completed=true\|false`) |
-| `GET` | `/api/todos/:id` | Get a single to-do by MongoDB ObjectId |
-| `POST` | `/api/todos` | Create a new to-do (`201`) |
-| `PUT` | `/api/todos/:id` | Replace an existing to-do |
-| `PATCH` | `/api/todos/:id` | Partially update a to-do |
-| `DELETE` | `/api/todos/:id` | Delete a to-do |
+- `GET /` — To-Do Web UI
+- `GET /api` — API metadata
+- `GET /api/todos` — List todos; supports `?completed=true|false`, `?search=<text>` (≤100 chars), `?sort=createdAt|-createdAt|updatedAt|-updatedAt|title|-title`, `?limit=1..100`
+- `GET /api/todos/:id` — Get one todo (strict 24-char hex ObjectId)
+- `POST /api/todos` — Create todo (`201`)
+- `PUT /api/todos/:id` — Replace todo (`200`)
+- `PATCH /api/todos/:id` — Partial update (`200`)
+- `DELETE /api/todos/:id` — Delete todo (`200`)
+
+## Validation Rules
+
+- Request body must be a JSON object (`Content-Type: application/json`, max `16kb`).
+- Unknown body fields and unknown/repeated query parameters are rejected.
+- `title`: required on `POST`/`PUT`, string, trimmed length `1–120`, no control chars.
+- `description`: optional string, trimmed length `≤1000`, no invalid control chars.
+- `completed`: optional strict boolean.
+- `PATCH` requires at least one allowed field.
+- Multiple violations are aggregated in `error.details`.
 
 ## Standardized Error Format
-
-All errors flow through `next(err)` into the centralized Express error-handling middleware:
 
 ```json
 {
   "error": {
     "status": 400,
-    "message": "Invalid todo ID"
+    "code": "VALIDATION_ERROR",
+    "message": "Validation failed (2 errors)",
+    "details": [
+      { "field": "title", "message": "'title' must be between 1 and 120 characters" },
+      { "field": "completed", "message": "'completed' must be a boolean" }
+    ],
+    "path": "/api/todos",
+    "timestamp": "2027-01-01T00:00:00.000Z"
   }
 }
 ```
 
-## Examples
-
-### Create (`POST /api/todos`)
-
-```bash
-curl -X POST http://localhost:3000/api/todos \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Buy groceries","description":"Milk and eggs"}'
-```
-
-### List (`GET /api/todos`)
-
-```bash
-curl http://localhost:3000/api/todos
-curl "http://localhost:3000/api/todos?completed=false"
-```
-
-### Replace (`PUT /api/todos/<id>`)
-
-```bash
-curl -X PUT http://localhost:3000/api/todos/<id> \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Buy groceries","description":"Milk, eggs, bread","completed":true}'
-```
-
-### Partial Update (`PATCH /api/todos/<id>`)
-
-```bash
-curl -X PATCH http://localhost:3000/api/todos/<id> \
-  -H "Content-Type: application/json" \
-  -d '{"completed":true}'
-```
-
-### Delete (`DELETE /api/todos/<id>`)
-
-```bash
-curl -X DELETE http://localhost:3000/api/todos/<id>
-```
+Error codes: `VALIDATION_ERROR` (`400`), `INVALID_ID` (`400`), `INVALID_JSON` (`400`), `INVALID_QUERY` (`400`), `NOT_FOUND` (`404`), `CONFLICT` (`409`), `PAYLOAD_TOO_LARGE` (`413`), `UNSUPPORTED_MEDIA_TYPE` (`415`), `DATABASE_ERROR` (`503`), `INTERNAL_ERROR` (`500`).
